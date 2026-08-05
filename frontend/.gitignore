@@ -24,3 +24,7 @@ userlogintest.txt
 *.sln
 *.sw?
 ../userlogintest.txt
+
+node_modules
+.env
+dist
