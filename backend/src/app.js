@@ -22,7 +22,12 @@ const errorHandler = require("./middleware/error.middleware");
 -------------------------------------------------- */
 
 // Enable Cross-Origin Resource Sharing
-app.use(cors());
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL,
+    credentials: true,
+  })
+);
 
 // Add common security headers
 app.use(helmet());
@@ -75,6 +80,13 @@ app.get("/", (req, res) => {
   res.json({
     success: true,
     message: "RouteSense AI backend running",
+  });
+});
+
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    success: true,
+    status: "OK",
   });
 });
 
