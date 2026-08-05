@@ -1,17 +1,52 @@
-import { useEffect, useRef } from "react";
-import { useMap } from "react-leaflet";
+import { useEffect, useState, useRef, useCallback } from "react";
+import { Polyline, useMap } from "react-leaflet";
 import L from "leaflet";
-import "leaflet-routing-machine";
+import disasters from "../../data/disasters";
 
-/* ============================================================
-   ORS_TIMEOUT_MS — how long to wait for ORS before falling back
-   ============================================================ */
+function createCirclePolygon(lat, lng, radius) {
+  // Generate a circular polygon for disaster avoidance.
+  const points = 16;
+  const coords = [];
+  const earthRadius = 6371000;
+
+  for (let i = 0; i < points; i++) {
+    const angle = (i * 360) / points;
+    const bearing = (angle * Math.PI) / 180;
+
+    const latRad = (lat * Math.PI) / 180;
+    const lngRad = (lng * Math.PI) / 180;
+
+    const newLatRad = Math.asin(
+      Math.sin(latRad) * Math.cos(radius / earthRadius) +
+        Math.cos(latRad) *
+          Math.sin(radius / earthRadius) *
+          Math.cos(bearing)
+    );
+
+    const newLngRad =
+      lngRad +
+      Math.atan2(
+        Math.sin(bearing) *
+          Math.sin(radius / earthRadius) *
+          Math.cos(latRad),
+        Math.cos(radius / earthRadius) -
+          Math.sin(latRad) * Math.sin(newLatRad)
+      );
+
+    coords.push([
+      (newLngRad * 180) / Math.PI,
+      (newLatRad * 180) / Math.PI,
+    ]);
+  }
+
+  coords.push(coords[0]);
+  return coords;
+}
+
 const ORS_TIMEOUT_MS = 5000;
 
-/* ============================================================
-   fetchWithTimeout — wraps fetch with an AbortController timer
-   ============================================================ */
 async function fetchWithTimeout(url, options, timeoutMs) {
+  // Abort request if it exceeds the timeout.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -28,10 +63,8 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   }
 }
 
-/* ============================================================
-   tryORS — attempt OpenRouteService with disaster avoidance
-   ============================================================ */
 async function tryORS(start, destination) {
+  // Fetch a route from ORS while avoiding disaster zones.
   const avoidPolygons = disasters.map((d) => [
     createCirclePolygon(d.latitude, d.longitude, d.radius),
   ]);
@@ -43,7 +76,6 @@ async function tryORS(start, destination) {
     ],
   };
 
-  // If there are disasters, instruct ORS to avoid them
   if (avoidPolygons.length > 0) {
     body.options = {
       avoid_polygons: {
@@ -58,7 +90,7 @@ async function tryORS(start, destination) {
     {
       method: "POST",
       headers: {
-        "authorization": import.meta.env.VITE_ORS_API_KEY,
+        authorization: import.meta.env.VITE_ORS_API_KEY,
         "content-type": "application/json",
       },
       body: JSON.stringify(body),
@@ -77,24 +109,19 @@ async function tryORS(start, destination) {
   }
 
   const feature = data.features[0];
-  const geometry = feature.geometry.coordinates; // Array of [lng, lat]
+  const geometry = feature.geometry.coordinates;
   const summary = feature.properties.summary;
 
-  // Convert [lng, lat] to [lat, lng] for Leaflet
-  const leafletCoords = geometry.map((coord) => [coord[1], coord[0]]);
-
   return {
-    leafletCoords,
+    leafletCoords: geometry.map(([lng, lat]) => [lat, lng]),
     distance: summary.distance,
     duration: summary.duration,
     source: "ors",
   };
 }
 
-/* ============================================================
-   tryOSRM — fallback to free OSRM public API (no key needed)
-   ============================================================ */
 async function tryOSRM(start, destination) {
+  // Fetch a fallback route from the public OSRM service.
   const url =
     `https://router.project-osrm.org/route/v1/driving/` +
     `${start.lng},${start.lat};` +
@@ -114,125 +141,75 @@ async function tryOSRM(start, destination) {
   }
 
   const route = data.routes[0];
-  const geometry = route.geometry.coordinates; // Array of [lng, lat]
-
-  // Convert [lng, lat] to [lat, lng] for Leaflet
-  const leafletCoords = geometry.map((coord) => [coord[1], coord[0]]);
 
   return {
-    leafletCoords,
+    leafletCoords: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
     distance: route.distance,
     duration: route.duration,
     source: "osrm",
   };
 }
 
-/* ============================================================
-   RouteMachine Component
-   ============================================================ */
 function RouteMachine({ start, destination, onRouteFound }) {
   const map = useMap();
+  const [routePolyline, setRoutePolyline] = useState([]);
+  const [routeSource, setRouteSource] = useState(null);
 
-  const routingRef = useRef(null);
-
-  // Stable callback ref to prevent infinite re-renders
+  // Keep the callback reference stable across renders.
   const onRouteFoundRef = useRef(onRouteFound);
   onRouteFoundRef.current = onRouteFound;
 
   const fetchRoute = useCallback(async () => {
+    // Retrieve the best available route.
     if (!start || !destination) return;
 
-    if (routingRef.current) {
-      map.removeControl(routingRef.current);
+    let result = null;
+
+    try {
+      result = await tryORS(start, destination);
+    } catch {
+      try {
+        result = await tryOSRM(start, destination);
+      } catch {
+        return;
+      }
     }
 
-    routingRef.current =
-      L.Routing.control({
-        waypoints: [
-          L.latLng(
-            start.lat,
-            start.lng
-          ),
+    setRoutePolyline(result.leafletCoords);
+    setRouteSource(result.source);
 
-          L.latLng(
-            destination.latitude,
-            destination.longitude
-          ),
-        ],
+    map.fitBounds(L.latLngBounds(result.leafletCoords), {
+      padding: [50, 50],
+    });
 
-        addWaypoints: false,
+    onRouteFoundRef.current?.({
+      coordinates: result.leafletCoords.map(([latitude, longitude]) => ({
+        latitude,
+        longitude,
+      })),
+      distance: result.distance,
+      duration: result.duration,
+      source: result.source,
+    });
+  }, [map, start, destination]);
 
-        draggableWaypoints: false,
+  useEffect(() => {
+    fetchRoute();
+  }, [fetchRoute]);
 
-        fitSelectedRoutes: true,
+  if (routePolyline.length === 0) return null;
 
-        routeWhileDragging: false,
-
-        show: false,
-
-        createMarker: () => null,
-
-        lineOptions: {
-          styles: [
-            {
-              color: "#2563EB",
-              weight: 6,
-              opacity: 0.9,
-            },
-          ],
-        },
-      }).addTo(map);
-
-    routingRef.current.on(
-      "routesfound",
-      (event) => {
-        const route =
-          event.routes[0];
-
-        const coordinates =
-          route.coordinates.map(
-            (point) => ({
-              latitude:
-                point.lat,
-              longitude:
-                point.lng,
-            })
-          );
-
-        onRouteFound?.({
-          coordinates,
-
-          distance:
-            route.summary
-              .totalDistance,
-
-          duration:
-            route.summary
-              .totalTime,
-        });
-      }
-    );
-
-    return () => {
-      if (
-        routingRef.current
-      ) {
-        map.removeControl(
-          routingRef.current
-        );
-
-        routingRef.current =
-          null;
-      }
-    };
-  }, [
-    map,
-    start,
-    destination,
-    onRouteFound,
-  ]);
-
-  return null;
+  return (
+    <Polyline
+      positions={routePolyline}
+      pathOptions={{
+        color: routeSource === "ors" ? "#2563EB" : "#D97706",
+        weight: 6,
+        opacity: 0.9,
+        dashArray: routeSource === "ors" ? null : "12 6",
+      }}
+    />
+  );
 }
 
 export default RouteMachine;

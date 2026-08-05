@@ -36,20 +36,43 @@ function Login() {
     setError("");
 
     try {
-      const response = await loginUser(formData);
+      let response;
+
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          response = await loginUser(formData);
+          break;
+        } catch (err) {
+          const shouldRetry =
+            !err.response ||
+            err.response.status === 503 ||
+            err.response.status >= 500;
+
+          if (!shouldRetry || attempt === 3) {
+            throw err;
+          }
+
+          // Wait 2 seconds before retrying
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+      }
 
       login(response.data);
 
       const loggedUser = response.data.user;
-      if (loggedUser.role === "admin" || loggedUser.email === "admin@routesense.ai") {
+
+      if (
+        loggedUser.role === "admin" ||
+        loggedUser.email === "admin@routesense.ai"
+      ) {
         navigate("/admin");
-      }
-      else {
+      } else {
         navigate("/dashboard");
       }
     } catch (err) {
       setError(
-        err.response?.data?.message || "Invalid email or password."
+        err.response?.data?.message ||
+          "Unable to connect to the server. Please try again."
       );
     } finally {
       setLoading(false);
@@ -64,7 +87,6 @@ function Login() {
         subtitle="Sign in to continue using RouteSense AI"
       >
         <form onSubmit={handleSubmit}>
-
           <Input
             label="Email Address"
             type="email"
@@ -88,13 +110,9 @@ function Login() {
           />
 
           <div className="remember-row">
-
             <label className="remember-me">
-
               <input type="checkbox" />
-
               <span>Remember me</span>
-
             </label>
 
             <Link
@@ -103,7 +121,6 @@ function Login() {
             >
               Forgot Password?
             </Link>
-
           </div>
 
           {error && (
@@ -132,9 +149,7 @@ function Login() {
             >
               Create Account
             </Link>
-
           </p>
-
         </form>
       </AuthCard>
     </AuthLayout>

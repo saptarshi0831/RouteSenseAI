@@ -11,7 +11,7 @@ const getNearbyHospitals = async (
     `categories=healthcare.hospital` +
     `&filter=circle:${longitude},${latitude},${radius}` +
     `&bias=proximity:${longitude},${latitude}` +
-    `&limit=10` +
+    `&limit=30` +
     `&apiKey=${process.env.GEOAPIFY_API_KEY}`;
 
   const response = await axios.get(url);

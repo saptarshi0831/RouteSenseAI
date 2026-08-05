@@ -40,12 +40,12 @@
 .chat-box {
   height: 340px;
   overflow-y: auto;
-  border: 1px solid #e8eef6;
-  border-radius: 18px;
-  background: #fafcff;
-  padding: 18px;
-  margin-bottom: 22px;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   scroll-behavior: smooth;
+  padding-right: 8px;
 }
 
 .chat-message {
@@ -173,6 +173,22 @@
 .chat-box::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 10px;
+}
+
+.chat-box::-webkit-scrollbar-track {
+  background: transparent;
+}
+.chat-box::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chat-box::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.chat-box::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 .chat-box::-webkit-scrollbar-track {

@@ -7,6 +7,18 @@ const signup = async (
     next
 ) => {
     try {
+        const { password } = req.body;
+
+const passwordRegex =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&^#])[A-Za-z\d@$!%*?&^#]{8,}$/;
+
+if (!passwordRegex.test(password)) {
+  return res.status(400).json({
+    success: false,
+    message:
+      "Password must be at least 8 characters long and include an uppercase letter, lowercase letter, number, and special character.",
+  });
+}
         const result =
             await authService.signup(
                 req.body

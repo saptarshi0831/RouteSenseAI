@@ -38,14 +38,22 @@ function AIChatCard({
   const [messages, setMessages] =
     useState(initialMessages);
 
-  const bottomRef = useRef(null);
+  const chatRef = useRef(null);
+const isFirstRender = useRef(true);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({
+useEffect(() => {
+  if (isFirstRender.current) {
+    isFirstRender.current = false;
+    return;
+  }
+
+  if (chatRef.current) {
+    chatRef.current.scrollTo({
+      top: chatRef.current.scrollHeight,
       behavior: "smooth",
     });
-  }, [messages, loading]);
-
+  }
+}, [messages, loading]);
   const suggestions = [
     {
       icon: Hospital,
@@ -173,7 +181,10 @@ function AIChatCard({
           })}
         </div>
 
-        <div className="chat-box">
+        <div
+  className="chat-box"
+  ref={chatRef}
+>
           {messages.map((msg, index) => (
             <div
               key={index}
@@ -206,8 +217,6 @@ function AIChatCard({
               </div>
             </div>
           )}
-
-          <div ref={bottomRef} />
         </div>
 
         <div className="ai-input">

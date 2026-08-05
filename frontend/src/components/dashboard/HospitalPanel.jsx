@@ -26,10 +26,12 @@ function HospitalPanel({
   return (
     <Card
       title="🏥 Nearby Hospitals"
-      subtitle={`Showing ${Math.min(5, hospitals.length)} of ${hospitals.length} hospitals`}
+      subtitle={`${hospitals.length} hospitals found nearby`}
     >
       <div className="hospital-list">
-        {hospitals.slice(0, 5).map((hospital) => (
+        {hospitals
+        .sort((a, b) => a.distance - b.distance)
+        .map((hospital) => (
           <div
             key={hospital.id}
             className={`hospital-item ${
