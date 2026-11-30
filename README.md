@@ -30,7 +30,7 @@ Real-time GPS • AI Emergency Assistant • Disaster Detection • Nearby Hospi
 
   <br/>
 
-  **🌐 Live Demo:** https://route-sense-ai-frontend-2v3y.vercel.app/login
+  **🌐 Live Demo:** https://route-sense-ai-frontend-2v3y.vercel.app
 
 </p>
 
